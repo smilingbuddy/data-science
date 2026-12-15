@@ -1,2 +1,1 @@
-# data-science
-# data-science
+# Please read this md before you proceed
