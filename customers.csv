@@ -1,0 +1,5 @@
+name,address,amount
+Sita,"Baneshwor, Kathmandu",1200
+Ram,Pokhara,850
+line = 'Sita,"Baneshwor, Kathmandu",1200'
+print(line.split(","))

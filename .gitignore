@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 inzuenv/
 env/
+Day1.ipynb/
 
 # Jupyter
 .ipynb_checkpoints/
