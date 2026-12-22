@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NumPy view vs copy — 3D cutaway</title>
+<style>
+  :root{
+    --bg:#070b17; --panel:#0d1428; --panel2:#111a33; --line:#223154;
+    --text:#e6edf8; --muted:#93a4c3;
+    --cyan:#38bdf8; --violet:#c084fc; --amber:#fbbf24; --rose:#fb7185; --green:#34d399;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:
+      radial-gradient(900px 500px at 20% 0%, rgba(56,189,248,.12), transparent 60%),
+      radial-gradient(800px 500px at 85% 100%, rgba(192,132,252,.10), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow:hidden;
+  }
+  .app{height:100vh;display:flex;flex-direction:column}
+  header{
+    display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;
+    padding:14px 22px 10px;border-bottom:1px solid var(--line);
+    background:rgba(8,12,26,.55);backdrop-filter:blur(6px);
+  }
+  header h1{font-size:17px;margin:0;letter-spacing:.2px}
+  header h1 span{color:var(--amber)}
+  header p{margin:0;color:var(--muted);font-size:12.5px}
+  header code{color:var(--cyan);background:rgba(56,189,248,.10);padding:1px 6px;border-radius:6px}
+
+  main{flex:1;display:flex;min-height:0}
+  .stage{flex:1;position:relative;min-width:0;overflow:hidden}
+  #scene{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+  #scene:active{cursor:grabbing}
+  .hint{
+    position:absolute;left:16px;bottom:14px;font-size:11.5px;color:var(--muted);
+    background:rgba(8,12,26,.72);border:1px solid var(--line);padding:5px 10px;border-radius:999px;
+    pointer-events:none;
+  }
+  .headers{
+    position:absolute;left:16px;top:14px;display:flex;flex-direction:column;gap:6px;
+    pointer-events:none;max-width:min(560px, calc(100% - 32px));
+  }
+  .chip{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;
+    padding:6px 10px;border-radius:9px;background:rgba(8,12,26,.82);
+    border:1px solid var(--line);color:#cbd8ef;width:fit-content;
+    box-shadow:0 6px 18px rgba(0,0,0,.25);
+  }
+  .chip b{font-weight:800}
+  .chip.temps{border-color:rgba(56,189,248,.55)} .chip.temps b{color:var(--cyan)}
+  .chip.view{border-color:rgba(251,191,36,.55)} .chip.view b{color:var(--amber)}
+  .chip.safe{border-color:rgba(192,132,252,.55)} .chip.safe b{color:var(--violet)}
+  .hidden{display:none!important}
+
+  .panel{
+    width:440px;max-width:46vw;border-left:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(17,26,51,.88), rgba(9,14,30,.92));
+    overflow-y:auto;padding:14px 16px 22px;
+  }
+  .code{
+    background:#080d1c;border:1px solid var(--line);border-radius:12px;
+    padding:8px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:12.5px;line-height:1.75;overflow-x:auto;
+  }
+  .code .ln{
+    display:flex;gap:12px;padding:0 12px;white-space:pre;border-left:3px solid transparent;
+    color:#c7d4ec;transition:background .2s, border-color .2s;
+  }
+  .code .ln .no{color:#51638a;width:22px;text-align:right;flex:none;user-select:none}
+  .code .ln.active{background:rgba(251,191,36,.13);border-left-color:var(--amber);color:#fff}
+  .code .ln.active .no{color:var(--amber)}
+  .code .tok-k{color:#7dd3fc}
+
+  .explain{margin-top:14px;display:flex;flex-direction:column;gap:10px}
+  .explain h2{font-size:15px;margin:2px 0 0;line-height:1.35}
+  .card{
+    border:1px solid var(--line);border-radius:12px;padding:10px 12px;
+    background:rgba(13,20,40,.72);
+  }
+  .card .badge{
+    display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;
+    margin-bottom:5px;color:var(--muted);
+  }
+  .card p{margin:0;font-size:12.8px;line-height:1.55;color:#d4e0f4}
+  .card code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.8px;
+    background:rgba(56,189,248,.10);color:#8ddcff;padding:1px 5px;border-radius:5px;
+  }
+  .card.kid{border-color:rgba(52,211,153,.4);background:rgba(16,185,129,.07)}
+  .card.kid .badge{color:var(--green)}
+  .card.py{border-color:rgba(56,189,248,.35)} .card.py .badge{color:var(--cyan)}
+  .card.c{border-color:rgba(192,132,252,.35)} .card.c .badge{color:var(--violet)}
+  .card.asm{border-color:rgba(251,191,36,.32)} .card.asm .badge{color:var(--amber)}
+  .card.mem{border-color:rgba(251,113,133,.32)} .card.mem .badge{color:var(--rose)}
+  .card.mem p{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.8px}
+  .output{
+    margin-top:2px;background:#050914;border:1px solid var(--line);border-radius:12px;
+    padding:9px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;
+  }
+  .output .prompt{color:#64748b}
+  .output .val{color:#86efac}
+  .summary-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}
+  .summary-table th,.summary-table td{border:1px solid var(--line);padding:6px 8px;text-align:left}
+  .summary-table th{color:var(--muted);font-weight:700;background:rgba(255,255,255,.03)}
+  .summary-table td{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+
+  footer{
+    border-top:1px solid var(--line);background:rgba(8,12,26,.78);backdrop-filter:blur(6px);
+    padding:10px 22px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  }
+  button{
+    font:inherit;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;
+    background:#16213f;border:1px solid #2c3e68;border-radius:10px;padding:8px 14px;
+    transition:transform .08s, background .15s, border-color .15s;
+  }
+  button:hover{background:#1c2a50;border-color:#3d548a}
+  button:active{transform:translateY(1px)}
+  button.primary{background:linear-gradient(180deg,#fbbf24,#f59e0b);color:#1a1303;border-color:#fbbf24}
+  button.primary:hover{background:linear-gradient(180deg,#fcd34d,#f59e0b)}
+  button:disabled{opacity:.45;cursor:default}
+  .dots{display:flex;gap:6px;margin-left:8px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#26365c;border:0;padding:0;cursor:pointer}
+  .dot.on{background:var(--amber);box-shadow:0 0 10px rgba(251,191,36,.8)}
+  .stepLabel{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+
+  @media (max-width: 900px){
+    body{overflow:auto}
+    .app{height:auto;min-height:100vh}
+    main{flex-direction:column}
+    .stage{height:54vh;min-height:340px}
+    .panel{width:100%;max-width:none;border-left:0;border-top:1px solid var(--line);overflow:visible}
+    footer{position:sticky;bottom:0;z-index:5}
+    .stepLabel{width:100%;margin-left:0}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🧊 NumPy <span>view vs copy</span> — 3D cutaway</h1>
+    <p>File <code>row_column.py</code>, lines 8–17 · drag the canvas to spin the memory shelves</p>
+  </header>
+
+  <main>
+    <section class="stage">
+      <canvas id="scene"></canvas>
+      <div class="headers" id="headers"></div>
+      <div class="hint">🖱️ drag to spin · ← → arrow keys to step</div>
+    </section>
+
+    <aside class="panel">
+      <div class="code" id="code"></div>
+      <div class="explain" id="explain"></div>
+    </aside>
+  </main>
+
+  <footer>
+    <button id="prev">◀ Prev</button>
+    <button id="play" class="primary">▶ Play all steps</button>
+    <button id="next">Next ▶</button>
+    <button id="reset">↺ Reset view</button>
+    <div class="dots" id="dots"></div>
+    <div class="stepLabel" id="stepLabel"></div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ------------------------------------------------------------------ */
+  /* 1. Lesson content                                                   */
+  /* ------------------------------------------------------------------ */
+
+  const CODE_LINES = [
+    { n: 8,  html: 'temps = np.array([22.1, 24.3, 19.8, 25.0])' },
+    { n: 9,  html: 'first_two = temps[:2]' },
+    { n: 10, html: 'first_two[0] = 99.0' },
+    { n: 11, html: 'print(temps)' },
+    { n: 13, html: 'safe = temps[:2].copy()' },
+    { n: 14, html: 'safe[0] = 0.0' },
+    { n: 16, html: 'print(safe)' },
+    { n: 17, html: 'print(first_two)' }
+  ];
+
+  const T = {
+    cyan:  [56, 189, 248],
+    violet:[192, 132, 252],
+    amber: [251, 191, 36],
+    rose:  [251, 113, 133],
+    green: [52, 211, 153]
+  };
+
+  const STEPS = [
+    {
+      line: 8,
+      title: "Line 8 — Create the real shelf: temps",
+      temps: [22.1, 24.3, 19.8, 25.0],
+      safe: null, showView: false, showSafe: false,
+      hl: { temps: [], safe: [], view: false },
+      kid: "Imagine one long shelf with 4 open boxes side by side. <code>np.array([...])</code> builds that shelf brand-new and puts one number in each box.",
+      python: "<code>np.array([...])</code> asks NumPy to build a new ndarray from the Python list.",
+      c: "NumPy allocates <b>one contiguous block</b> of 4 × 8 = <b>32 bytes</b> (each float64 is 8 bytes). The <code>temps</code> header stores: data pointer → 0x1000, shape <code>(4,)</code>, strides <code>(8,)</code>, dtype <code>float64</code>.",
+      asm: "<code>malloc(32)</code> → 0x1000. Then 4 times: load a constant into a register (<code>movsd xmm0, [const]</code>) and store 8 bytes (<code>movsd [rax+0], xmm0</code>, <code>[rax+8]</code>, <code>[rax+16]</code>, <code>[rax+24]</code>).",
+      mem: "0x1000: 22.1 · 0x1008: 24.3 · 0x1010: 19.8 · 0x1018: 25.0",
+      output: null
+    },
+    {
+      line: 9,
+      title: "Line 9 — Slice temps[:2] makes a WINDOW, not a copy",
+      temps: [22.1, 24.3, 19.8, 25.0],
+      safe: null, showView: true, showSafe: false,
+      hl: { temps: [0, 1], safe: [], view: true },
+      kid: "<code>first_two</code> does NOT get its own numbers. We just cut a glass window and place it in front of the first two boxes. The boxes you see through it are the <b>same</b> boxes inside the shelf.",
+      python: "<code>temps[:2]</code> slices the array; the result is stored in <code>first_two</code>.",
+      c: "It returns a <b>view</b>: a new tiny header, but <code>data</code> points to the <b>same</b> 0x1000 buffer. <code>shape=(2,)</code>, <code>strides=(8,)</code>, <code>base=temps</code>. <b>0 bytes of numbers are copied.</b>",
+      asm: "It only copies a pointer and metadata: <code>mov rax, [temps.data]</code> ; <code>mov [first_two.data], rax</code> ; write shape = 2. No number is loaded or stored.",
+      mem: "No new number bytes. first_two reads 0x1000 and 0x1008.",
+      output: null
+    },
+    {
+      line: 10,
+      title: "Line 10 — Writing through the window changes temps!",
+      temps: [99.0, 24.3, 19.8, 25.0],
+      safe: null, showView: true, showSafe: false,
+      hl: { temps: [0], safe: [], view: true },
+      kid: "We write 99.0 'through the window' at position 0. Because the window looks at the real shelf, the first box <b>on the shelf itself</b> changes!",
+      python: "<code>first_two[0] = 99.0</code> sets item 0 of the view.",
+      c: "NumPy computes <code>address = data + 0 × stride = 0x1000</code> and writes a float64 there. Since it is the same buffer as <code>temps</code>, <code>temps[0]</code> changes too.",
+      asm: "<code>movsd xmm0, [const_99]</code> ; <code>movsd [0x1000], xmm0</code> — one 8-byte store, little-endian bytes <code>00 00 00 00 00 C0 58 40</code>.",
+      mem: "0x1000: 22.1 → <b>99.0</b> (8 bytes overwritten: 9A 99 99 99 99 99 36 40 → 00 00 00 00 00 C0 58 40). 0x1008+ untouched.",
+      output: null
+    },
+    {
+      line: 11,
+      title: "Line 11 — print(temps) shows the edited shelf",
+      temps: [99.0, 24.3, 19.8, 25.0],
+      safe: null, showView: true, showSafe: false,
+      hl: { temps: [0, 1, 2, 3], safe: [], view: false },
+      kid: "We look at the real shelf. The first box now says 99.0 — the window did not make a separate copy, it edited the shelf itself.",
+      python: "<code>print(temps)</code> reads all 4 slots.",
+      c: "<code>temps</code> still points to 0x1000, so NumPy formats the buffer as it is now.",
+      asm: "Read loop: 4 loads — <code>movsd xmm0, [0x1000]</code>, <code>[0x1008]</code>, <code>[0x1010]</code>, <code>[0x1018]</code> — then format and print.",
+      mem: "Buffer at 0x1000 now holds: 99.0, 24.3, 19.8, 25.0.",
+      output: "[99.  24.3 19.8 25. ]"
+    },
+    {
+      line: 13,
+      title: "Line 13 — .copy() builds a brand-new shelf: safe",
+      temps: [99.0, 24.3, 19.8, 25.0],
+      safe: [99.0, 24.3], showView: true, showSafe: true,
+      hl: { temps: [0, 1], safe: [0, 1], view: false },
+      kid: "Now we press the <b>photocopy</b> button! <code>.copy()</code> builds a brand-new shelf and copies the first two boxes into it. We call the new shelf <code>safe</code>.",
+      python: "<code>safe = temps[:2].copy()</code> — slice first, then copy the slice.",
+      c: "<code>temps[:2]</code> is a temporary view. <code>.copy()</code> allocates a <b>NEW</b> 2 × 8 = 16-byte buffer at 0x2000 and copies the 16 bytes. <code>safe.data=0x2000</code>, <code>shape=(2,)</code>, <code>base=None</code>.",
+      asm: "<code>malloc(16)</code> → 0x2000 ; <code>memcpy(0x2000, 0x1000, 16)</code> (two 8-byte loads + two 8-byte stores).",
+      mem: "New buffer 0x2000: 99.0, 24.3. Original at 0x1000 is unchanged.",
+      output: null
+    },
+    {
+      line: 14,
+      title: "Line 14 — safe[0] = 0.0 touches only the photocopy",
+      temps: [99.0, 24.3, 19.8, 25.0],
+      safe: [0.0, 24.3], showView: true, showSafe: true,
+      hl: { temps: [], safe: [0], view: false },
+      kid: "We write 0.0 into <code>safe</code>. We are writing on the photocopy, so the real shelf doesn't notice at all.",
+      python: "<code>safe[0] = 0.0</code> sets item 0 of the copy.",
+      c: "Address = <code>safe.data + 0 = 0x2000</code> — the copy's own memory, not 0x1000.",
+      asm: "<code>xorpd xmm0, xmm0</code> (makes 0.0) ; <code>movsd [0x2000], xmm0</code> — stores 8 zero bytes.",
+      mem: "0x2000: 99.0 → <b>0.0</b> (bytes 00 00 00 00 00 00 00 00). 0x1000 still holds 99.0.",
+      output: null
+    },
+    {
+      line: 16,
+      title: "Line 16 — print(safe) shows the edited copy",
+      temps: [99.0, 24.3, 19.8, 25.0],
+      safe: [0.0, 24.3], showView: true, showSafe: true,
+      hl: { temps: [], safe: [0, 1], view: false },
+      kid: "Look at the photocopy: its first box is 0.0, and its second box is still 24.3.",
+      python: "<code>print(safe)</code> reads only the copy.",
+      c: "NumPy reads from 0x2000 and 0x2008 only.",
+      asm: "Two loads from <code>0x2000</code> and <code>0x2008</code>, format, print.",
+      mem: "Buffer at 0x2000 holds: 0.0, 24.3.",
+      output: "[ 0.  24.3]"
+    },
+    {
+      line: 17,
+      title: "Line 17 — print(first_two) still sees the original shelf",
+      temps: [99.0, 24.3, 19.8, 25.0],
+      safe: [0.0, 24.3], showView: true, showSafe: true,
+      hl: { temps: [0, 1], safe: [], view: true },
+      kid: "Now look through the window again: 99.0 and 24.3. The original shelf never changed — <code>first_two</code> still points to it.",
+      python: "<code>print(first_two)</code> reads through the view.",
+      c: "It reads from 0x1000 and 0x1008. Even though <code>safe</code> changed at 0x2000, the original buffer did not.",
+      asm: "Two loads from <code>0x1000</code> and <code>0x1008</code>, format, print.",
+      mem: "Buffer at 0x1000 still holds: 99.0, 24.3.",
+      output: "[99.  24.3]"
+    },
+    {
+      line: null,
+      title: "Summary — a window vs a photocopy",
+      temps: [99.0, 24.3, 19.8, 25.0],
+      safe: [0.0, 24.3], showView: true, showSafe: true,
+      hl: { temps: [0, 1], safe: [0, 1], view: true },
+      kid: "A <b>view</b> is a glass window into the same shelf. A <b>copy</b> is a photocopy with its own shelf. Slicing (<code>[:2]</code>) gives a window — use <code>.copy()</code> whenever you want to edit safely!",
+      python: "Views share memory. Copies own separate memory.",
+      c: "A view = new header sharing the same data pointer (<code>base</code> is set). A copy = new header + new buffer with duplicated bytes.",
+      asm: "View → copy a pointer. Copy → <code>malloc</code> + <code>memcpy</code>.",
+      mem: "Final: temps = [99. 24.3 19.8 25.] at 0x1000 · safe = [0. 24.3] at 0x2000 · first_two (view) = [99. 24.3] from 0x1000.",
+      output: null,
+      summary: true
+    }
+  ];
+
+  /* ------------------------------------------------------------------ */
+  /* 2. Geometry helpers (tiny 3D -> 2D isometric-ish projector)         */
+  /* ------------------------------------------------------------------ */
+
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+
+  let W = 0, H = 0, DPR = 1;
+  let yaw = -0.52;
+  let pitch = 0.52;
+  let scale = 120;
+  let cx = 0, cy = 0;
+
+  const TARGET = [0, 0.45, 1.35];
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(10, rect.width);
+    H = Math.max(10, rect.height);
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+
+  function rotatePoint(x, y, z) {
+    const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const x1 = x * cyw + z * syw;
+    const z1 = -x * syw + z * cyw;
+    const y2 = y * cp - z1 * sp;
+    const z2 = y * sp + z1 * cp;
+    return [x1, y2, z2];
+  }
+
+  function proj(x, y, z) {
+    const r = rotatePoint(x - TARGET[0], y - TARGET[1], z - TARGET[2]);
+    return { x: cx + r[0] * scale, y: cy - r[1] * scale, z: r[2] };
+  }
+
+  function updateCamera() {
+    cx = W * 0.5;
+    cy = H * 0.52;
+    scale = Math.min(W / 7.4, H / 5.0) * 1.22;
+  }
+
+  function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+
+  function poly(points, fill, stroke, lw) {
+    ctx.beginPath();
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    }
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+  }
+
+  function line3(a, b, color, lw) {
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw || 1;
+    ctx.stroke();
+  }
+
+  function roundRectPath(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 3. Scene objects                                                    */
+  /* ------------------------------------------------------------------ */
+
+  const CELL_W = 1.0;
+  const CELL_GAP = 0.12;
+  const SHELF_START = -2.18;
+  const SHELF_Z0 = 0;
+  const SHELF_Z1 = 0.95;
+  const SAFE_Z0 = 2.15;
+  const SAFE_Z1 = 3.10;
+  const Y0 = 0, Y1 = 1.05;
+  const TEMP_ADDRS = ["0x1000", "0x1008", "0x1010", "0x1018"];
+  const SAFE_ADDRS = ["0x2000", "0x2008"];
+
+  function cellX(i) {
+    const x0 = SHELF_START + i * (CELL_W + CELL_GAP);
+    return [x0, x0 + CELL_W];
+  }
+
+  function drawValueCard(sx, sy, value, addr, color, hlColor, pulse) {
+    const w = 90, h = 52;
+    const x = sx - w / 2, y = sy - h / 2;
+    const t = performance.now() / 1000;
+    const glow = pulse ? 14 + 8 * Math.sin(t * 5) : 0;
+
+    ctx.save();
+    if (glow > 0) {
+      ctx.shadowColor = hlColor || rgba(color, 0.9);
+      ctx.shadowBlur = glow;
+    }
+    roundRectPath(x, y, w, h, 11);
+    ctx.fillStyle = "rgba(6,11,24,0.93)";
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = pulse ? (hlColor || rgba(color, 1)) : rgba(color, 0.55);
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f5f9ff";
+    ctx.font = "700 19px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.fillText(value.toFixed(1), sx, sy - 7);
+
+    ctx.fillStyle = "rgba(147,164,195,0.9)";
+    ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.fillText(addr, sx, sy + 15);
+    ctx.restore();
+  }
+
+  function drawCell(item) {
+    const { x0, x1, z0, z1, color, value, addr, pulse, hlColor } = item;
+    const P = (x, y, z) => proj(x, y, z);
+
+    // Cutaway cubby: back wall, floor, side walls, glass top; the front is open!
+    poly([P(x0,Y0,z0), P(x1,Y0,z0), P(x1,Y1,z0), P(x0,Y1,z0)], rgba(color, 0.17));
+    poly([P(x0,Y0,z0), P(x1,Y0,z0), P(x1,Y0,z1), P(x0,Y0,z1)], rgba(color, 0.13));
+    poly([P(x0,Y0,z0), P(x0,Y1,z0), P(x0,Y1,z1), P(x0,Y0,z1)], rgba(color, 0.07));
+    poly([P(x1,Y0,z0), P(x1,Y1,z0), P(x1,Y1,z1), P(x1,Y0,z1)], rgba(color, 0.07));
+    poly([P(x0,Y1,z0), P(x1,Y1,z0), P(x1,Y1,z1), P(x0,Y1,z1)], rgba(color, 0.10));
+
+    // wireframe edges
+    const e = rgba(color, 0.55);
+    const edges = [
+      [[x0,Y0,z0],[x1,Y0,z0]], [[x1,Y0,z0],[x1,Y1,z0]], [[x1,Y1,z0],[x0,Y1,z0]], [[x0,Y1,z0],[x0,Y0,z0]],
+      [[x0,Y0,z1],[x1,Y0,z1]], [[x1,Y0,z1],[x1,Y1,z1]], [[x1,Y1,z1],[x0,Y1,z1]], [[x0,Y1,z1],[x0,Y0,z1]],
+      [[x0,Y0,z0],[x0,Y0,z1]], [[x1,Y0,z0],[x1,Y0,z1]], [[x1,Y1,z0],[x1,Y1,z1]], [[x0,Y1,z0],[x0,Y1,z1]]
+    ];
+    for (const [a, b] of edges) line3(P(...a), P(...b), e, 1.1);
+
+    // bright open front frame = the cutaway opening
+    const f = rgba(color, pulse ? 1 : 0.9);
+    line3(P(x0,Y0,z1), P(x1,Y0,z1), f, pulse ? 2.6 : 1.8);
+    line3(P(x1,Y0,z1), P(x1,Y1,z1), f, pulse ? 2.6 : 1.8);
+    line3(P(x1,Y1,z1), P(x0,Y1,z1), f, pulse ? 2.6 : 1.8);
+    line3(P(x0,Y1,z1), P(x0,Y0,z1), f, pulse ? 2.6 : 1.8);
+
+    // number card floating inside the cutaway
+    const mid = P((x0 + x1) / 2, 0.5, z1 - 0.08);
+    const pop = pulse ? 1 + 0.06 * Math.max(0, 1 - (performance.now() - stepTime) / 450) : 1;
+    ctx.save();
+    ctx.translate(mid.x, mid.y);
+    ctx.scale(pop, pop);
+    drawValueCard(0, 0, value, addr, color, hlColor, pulse);
+    ctx.restore();
+  }
+
+  function drawViewGlass(step) {
+    const [a0, a1] = cellX(0);
+    const [b0, b1] = cellX(1);
+    const x0 = a0 - 0.03, x1 = b1 + 0.03;
+    const z0 = 1.00, z1 = 1.08;
+    const y0 = -0.04, y1 = 1.09;
+    const P = (x, y, z) => proj(x, y, z);
+    const amber = T.amber;
+    const pulse = step.hl.view;
+    const t = performance.now() / 1000;
+
+    ctx.save();
+    ctx.shadowColor = rgba(amber, 0.85);
+    ctx.shadowBlur = pulse ? 16 + 8 * Math.sin(t * 5) : 8;
+
+    // glass faces
+    poly([P(x0,y0,z1), P(x1,y0,z1), P(x1,y1,z1), P(x0,y1,z1)], rgba(amber, 0.07));
+    poly([P(x0,y0,z0), P(x1,y0,z0), P(x1,y1,z0), P(x0,y1,z0)], rgba(amber, 0.04));
+    poly([P(x0,y0,z0), P(x1,y0,z0), P(x1,y0,z1), P(x0,y0,z1)], rgba(amber, 0.10));
+    poly([P(x0,y1,z0), P(x1,y1,z0), P(x1,y1,z1), P(x0,y1,z1)], rgba(amber, 0.10));
+
+    // glowing frame
+    const g = rgba(amber, pulse ? 1 : 0.8);
+    const lw = pulse ? 3 : 2.2;
+    line3(P(x0,y0,z1), P(x1,y0,z1), g, lw);
+    line3(P(x1,y0,z1), P(x1,y1,z1), g, lw);
+    line3(P(x1,y1,z1), P(x0,y1,z1), g, lw);
+    line3(P(x0,y1,z1), P(x0,y0,z1), g, lw);
+    line3(P(x0,y0,z0), P(x0,y0,z1), g, lw);
+    line3(P(x1,y0,z0), P(x1,y0,z1), g, lw);
+    line3(P(x1,y1,z0), P(x1,y1,z1), g, lw);
+    line3(P(x0,y1,z0), P(x0,y1,z1), g, lw);
+    ctx.restore();
+
+    // little "window" divider between the 2 viewed cells
+    line3(P(cellX(0)[1] + CELL_GAP/2, y0, z1), P(cellX(0)[1] + CELL_GAP/2, y1, z1), rgba(amber, 0.35), 1.2);
+
+    return { anchor: proj((x0 + x1) / 2, 1.16, z1) };
+  }
+
+  function pillLabel(text, x, y, color, align) {
+    ctx.save();
+    ctx.font = "700 12.5px ui-sans-serif, system-ui, -apple-system, sans-serif";
+    const w = ctx.measureText(text).width + 18;
+    const h = 24;
+    let bx = x - w / 2;
+    if (align === "left") bx = x;
+    const by = y - h / 2;
+    roundRectPath(bx, by, w, h, 9);
+    ctx.fillStyle = "rgba(6,10,22,0.88)";
+    ctx.fill();
+    ctx.strokeStyle = rgba(color, 0.7);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "#f1f6ff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, bx + w / 2, y + 0.5);
+    ctx.restore();
+    return { w, h };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 4. Render loop                                                      */
+  /* ------------------------------------------------------------------ */
+
+  let stepIdx = 0;
+  let stepTime = performance.now();
+
+  function drawScene() {
+    updateCamera();
+    ctx.clearRect(0, 0, W, H);
+    const step = STEPS[stepIdx];
+
+    // soft floor grid for depth feeling
+    ctx.save();
+    for (let gx = -3; gx <= 3; gx += 1) {
+      const a = proj(gx, -0.02, -0.6), b = proj(gx, -0.02, 3.7);
+      line3(a, b, "rgba(70,95,150,0.10)", 1);
+    }
+    for (let gz = -0.6; gz <= 3.7; gz += 1) {
+      const a = proj(-3, -0.02, gz), b = proj(3, -0.02, gz);
+      line3(a, b, "rgba(70,95,150,0.10)", 1);
+    }
+    ctx.restore();
+
+    const items = [];
+
+    // temps cells
+    for (let i = 0; i < 4; i++) {
+      const [x0, x1] = cellX(i);
+      const zMid = (SHELF_Z0 + SHELF_Z1) / 2;
+      const center = proj((x0 + x1) / 2, 0.5, zMid);
+      items.push({
+        z: center.z,
+        draw: () => drawCell({
+          x0, x1, z0: SHELF_Z0, z1: SHELF_Z1,
+          color: T.cyan, value: step.temps[i], addr: TEMP_ADDRS[i],
+          pulse: step.hl.temps.includes(i), hlColor: rgba(T.rose, 1)
+        })
+      });
+    }
+
+    // view window
+    let viewAnchor = null;
+    if (step.showView) {
+      const center = proj(-1.12, 0.55, 1.05);
+      items.push({
+        z: center.z,
+        draw: () => { const r = drawViewGlass(step); viewAnchor = r.anchor; }
+      });
+    }
+
+    // safe cells
+    if (step.showSafe && step.safe) {
+      for (let i = 0; i < 2; i++) {
+        const [x0, x1] = cellX(i);
+        const zMid = (SAFE_Z0 + SAFE_Z1) / 2;
+        const center = proj((x0 + x1) / 2, 0.5, zMid);
+        items.push({
+          z: center.z,
+          draw: () => drawCell({
+            x0, x1, z0: SAFE_Z0, z1: SAFE_Z1,
+            color: T.violet, value: step.safe[i], addr: SAFE_ADDRS[i],
+            pulse: step.hl.safe.includes(i), hlColor: rgba(T.green, 1)
+          })
+        });
+      }
+    }
+
+    items.sort((a, b) => a.z - b.z);
+    for (const it of items) it.draw();
+
+    // labels drawn last so they stay readable
+    const tLabel = proj(0, 1.42, 0.47);
+    pillLabel("temps — original shelf · 32 bytes", tLabel.x, tLabel.y, T.cyan);
+
+    if (viewAnchor) {
+      pillLabel("first_two — glass window (VIEW)", viewAnchor.x, viewAnchor.y, T.amber);
+    }
+    if (step.showSafe) {
+      const sLabel = proj(-1.12, 1.42, 2.62);
+      pillLabel("safe — independent copy · 16 bytes", sLabel.x, sLabel.y, T.violet);
+    }
+
+    requestAnimationFrame(drawScene);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 5. UI rendering                                                     */
+  /* ------------------------------------------------------------------ */
+
+  const codeEl = document.getElementById("code");
+  const explainEl = document.getElementById("explain");
+  const headersEl = document.getElementById("headers");
+  const dotsEl = document.getElementById("dots");
+  const stepLabelEl = document.getElementById("stepLabel");
+  const prevBtn = document.getElementById("prev");
+  const nextBtn = document.getElementById("next");
+  const playBtn = document.getElementById("play");
+  const resetBtn = document.getElementById("reset");
+
+  function renderCode(activeLine) {
+    codeEl.innerHTML = CODE_LINES.map(l =>
+      `<div class="ln${l.n === activeLine ? " active" : ""}">` +
+      `<span class="no">${l.n}</span><span>${l.html}</span></div>`
+    ).join("");
+  }
+
+  function card(cls, badge, html) {
+    return `<div class="card ${cls}"><span class="badge">${badge}</span><p>${html}</p></div>`;
+  }
+
+  function renderExplain(step) {
+    let html = `<h2>${step.title}</h2>`;
+    html += card("kid", "🧒 Like a child", step.kid);
+    html += card("py", "🐍 Python", step.python);
+    html += card("c", "⚙️ NumPy inside (C)", step.c);
+    html += card("asm", "🔩 Assembly-ish", step.asm);
+    html += card("mem", "🧠 Memory", step.mem);
+
+    if (step.summary) {
+      html += `<table class="summary-table">
+        <tr><th>Name</th><th>data ptr</th><th>shape</th><th>own bytes?</th><th>final value</th></tr>
+        <tr><td>temps</td><td>0x1000</td><td>(4,)</td><td>yes</td><td>[99. 24.3 19.8 25.]</td></tr>
+        <tr><td>first_two</td><td>0x1000</td><td>(2,)</td><td>no — view</td><td>[99. 24.3]</td></tr>
+        <tr><td>safe</td><td>0x2000</td><td>(2,)</td><td>yes — copy</td><td>[0. 24.3]</td></tr>
+      </table>`;
+    }
+    if (step.output !== null && step.output !== undefined) {
+      html += `<div class="output"><span class="prompt">&gt;&gt;&gt; print(...)</span>  <span class="val">${step.output}</span></div>`;
+    }
+    explainEl.innerHTML = html;
+  }
+
+  function renderHeaders(step) {
+    let html = `<div class="chip temps"><b>temps</b>  data 0x1000 · shape (4,) · strides (8,) · float64</div>`;
+    if (step.showView) {
+      html += `<div class="chip view"><b>first_two</b>  data 0x1000 · shape (2,) · strides (8,) · base=temps</div>`;
+    }
+    if (step.showSafe && step.safe) {
+      html += `<div class="chip safe"><b>safe</b>  data 0x2000 · shape (2,) · strides (8,) · base=None</div>`;
+    }
+    headersEl.innerHTML = html;
+  }
+
+  function renderDots() {
+    dotsEl.innerHTML = STEPS.map((_, i) =>
+      `<button class="dot${i === stepIdx ? " on" : ""}" data-i="${i}" title="Step ${i + 1}"></button>`
+    ).join("");
+    dotsEl.querySelectorAll(".dot").forEach(d => {
+      d.addEventListener("click", () => { setStep(Number(d.dataset.i)); restartTimerIfPlaying(); });
+    });
+  }
+
+  function renderAll() {
+    const step = STEPS[stepIdx];
+    renderCode(step.line);
+    renderExplain(step);
+    renderHeaders(step);
+    renderDots();
+    stepLabelEl.textContent = `Step ${stepIdx + 1} / ${STEPS.length}`;
+    prevBtn.disabled = stepIdx === 0;
+    nextBtn.disabled = stepIdx === STEPS.length - 1;
+  }
+
+  function setStep(i) {
+    stepIdx = Math.max(0, Math.min(STEPS.length - 1, i));
+    stepTime = performance.now();
+    renderAll();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 6. Controls, autoplay, drag rotation                                */
+  /* ------------------------------------------------------------------ */
+
+  let playing = false;
+  let playTimer = null;
+
+  function updatePlayButton() {
+    playBtn.textContent = playing ? "⏸ Pause" : "▶ Play all steps";
+  }
+
+  function clearTimer() {
+    if (playTimer) { clearTimeout(playTimer); playTimer = null; }
+  }
+
+  function scheduleNext() {
+    clearTimer();
+    if (!playing) return;
+    playTimer = setTimeout(() => {
+      if (stepIdx < STEPS.length - 1) {
+        setStep(stepIdx + 1);
+        scheduleNext();
+      } else {
+        playing = false;
+        updatePlayButton();
+      }
+    }, 4200);
+  }
+
+  function restartTimerIfPlaying() {
+    if (playing) scheduleNext();
+  }
+
+  playBtn.addEventListener("click", () => {
+    playing = !playing;
+    if (playing && stepIdx === STEPS.length - 1) setStep(0);
+    updatePlayButton();
+    if (playing) scheduleNext(); else clearTimer();
+  });
+
+  prevBtn.addEventListener("click", () => {
+    setStep(stepIdx - 1);
+    restartTimerIfPlaying();
+  });
+
+  nextBtn.addEventListener("click", () => {
+    setStep(stepIdx + 1);
+    restartTimerIfPlaying();
+  });
+
+  resetBtn.addEventListener("click", () => {
+    yaw = -0.52;
+    pitch = 0.52;
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") { setStep(stepIdx + 1); restartTimerIfPlaying(); }
+    if (e.key === "ArrowLeft") { setStep(stepIdx - 1); restartTimerIfPlaying(); }
+    if (e.key === " ") { e.preventDefault(); playBtn.click(); }
+  });
+
+  let dragging = false;
+  let dragStartX = 0, dragStartYaw = 0;
+  let dragStartY = 0, dragStartPitch = 0;
+
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragStartYaw = yaw;
+    dragStartPitch = pitch;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    yaw = Math.max(-1.15, Math.min(1.15, dragStartYaw + dx * 0.008));
+    pitch = Math.max(0.18, Math.min(1.0, dragStartPitch + dy * 0.004));
+  });
+  function endDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
+  /* ------------------------------------------------------------------ */
+  /* 7. Boot                                                             */
+  /* ------------------------------------------------------------------ */
+
+  resize();
+  setStep(0);
+  requestAnimationFrame(drawScene);
+})();
+</script>
+</body>
+</html>
