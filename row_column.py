@@ -29,3 +29,12 @@ hot = temp > 23
 print(hot)
 print(temp[hot])
 print(temp[temp < 21])
+
+maths = np.array([78, 64, 88, 45, 32])
+result = np.where(maths >= 40, "Pass", "Fail")
+print(result)
+
+capped = np.where(maths > 85, 85, maths)
+print(capped)
+
+print(np.where(maths < 50))     # positions only
