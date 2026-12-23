@@ -1,1 +1,1 @@
-# Please read this md before you proceed
+# Read this before you proceed
